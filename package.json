@@ -1,13 +1,9 @@
 {
-  "name": "kitchen-planner",
+  "name": "home-planner",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Browser-based commercial kitchen planning, 3D walkthrough, and deterministic service simulation.",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/hotelos-ai/kitchen-planner.git"
-  },
+  "description": "Browser-based full-house planning: multi-room/multi-floor modeling, code-aware electrical and plumbing, 3D walkthrough, CAD interop, and material takeoffs.",
   "type": "module",
   "scripts": {
     "dev": "vite",
