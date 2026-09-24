@@ -1,195 +1,197 @@
 # Phase 1 — Full-House Model
 
-**Status:** proposed, awaiting approval. No code until this is signed off.
-**Goal:** replace the single-room `Architecture` with a building that has floors, rooms, and
-**walls as first-class objects**, wired so that geometry moves in tandem (the "responsive" model).
-This is the foundation every later phase stands on.
+**Status:** model **locked** (informed by a survey of Sweet Home 3D, Floorplanner, Planner 5D,
+RoomSketcher, Archilogic, SketchUp, Revit + their community failure modes). Implementation not yet
+started. No code until the sequence in §8 is kicked off.
+
+**Goal:** generalize the single-room `Architecture` into a **building** — floors, rooms, and
+**walls as first-class objects** — wired so geometry moves in tandem (the "responsive" model),
+while deliberately fixing the seven recurring problems that plague the incumbent tools.
 
 ---
 
-## 1. The decisive choice: wall-centric topology
+## 1. The model (locked): wall-centric graph + auto-rooms
 
-Today a room is a `roomPolygon` (a loop of points) and **walls are just the edges of that
-polygon** — there is no wall object. Two rooms sharing a wall would each store their own copy of
-that edge, so moving one would not move the other. That directly contradicts the "extend a wall
-and everything follows" model.
-
-**Proposal: a node/edge graph (wall-centric), the way parametric planners and BIM tools work.**
+The industry — consumer (Floorplanner, Archilogic) and professional (Revit/IFC) — converges on a
+**shared-node wall graph with auto-detected rooms**. We adopt it, plus two proven escape hatches
+for independent editing.
 
 ```
-Node        a shared point in plan (x, y) on a level
-Wall        an edge between two Nodes; carries thickness, height, type, material
-Room/Space  an area enclosed by a loop of Walls (name, function, floor finish)
-Level        a horizontal slice (elevation, height): Foundation, Level 0, Level 1, …
-Building     the whole house: ordered Levels + global settings
-Opening      a door/window that belongs to a Wall (not a room)
+Vertex      a shared anchor point (x, y) on a level
+Wall        an edge between two Vertices; thickness, height, type, per-end join-state
+Room        an area auto-derived from an enclosed loop of Walls (name, function, finish)
+Level       a horizontal slice (elevation, height, slab thickness); Foundation is one
+Building    ordered Levels + defaults; may share a wall graph across levels (live link)
+Opening     a door/window belonging to a Wall
 ```
 
-Why this is the right call:
+Why this and not the current polygon: a wall shared by two rooms is **one** `Wall` referenced by
+both — move its vertices and both rooms reflow, automatically. That is the whole "extend a wall and
+everything follows" behavior. It also maps ~1:1 to IFC (`Vertex`→placement, `Wall`→`IfcWall`,
+`Room`→`IfcSpace`, `Level`→`IfcBuildingStorey`), making Phase 5 CAD/BIM export cheap.
 
-- **Shared walls are shared data.** A wall between kitchen and hall is *one* `Wall` referenced by
-  both rooms. Move its nodes → both rooms reflow automatically. This is the whole ballgame for
-  your "responsive" vision.
-- **Anchoring is natural.** An outlet, a pipe run, a stud — anything in Phase 2 — anchors to a
-  `Wall` (or a node) and a parametric offset. When the wall's nodes move, the anchor resolves to a
-  new world position for free. No "decoupling."
-- **Foundation & floor mirroring become derivations.** The foundation footprint is the union of a
-  level's room areas; an upper floor mirrors the level below by *sharing/copying its wall graph*.
-  "Extend a wall → foundation extends" is then automatic, not special-cased.
-- **It maps cleanly to IFC later** (Phase 5): `Node`→placement, `Wall`→`IfcWall`,
-  `Room`→`IfcSpace`, `Level`→`IfcBuildingStorey`. We get CAD/BIM export almost for free.
-
-Cost: the 2D editor changes from "drag a polygon vertex" to "drag a node / drag a wall," and the
-3D scene builds walls from the graph instead of extruding one polygon. That's real work but it's
-exactly the work the vision requires, and the existing layered editor/scene make it tractable.
-
-> **This is the one decision I most want your explicit yes on.** Everything below assumes it.
+**Independent-anchor editing** (the user's "extend one wall without dragging the room's other
+corners") is solved the way every mature tool solves it — we do both:
+- **Split-to-branch:** tap a wall → a new vertex appears there → drag it out. The original room's
+  other corners never move. New rooms branch off without disturbing anything.
+- **Per-corner join-state:** each wall-end is `rigid | hinged | independent` (Revit's
+  allow/disallow-join, made visible and one-click). Shared corners move together only when you grab
+  the shared corner; freeze one when you want it to move alone.
 
 ---
 
 ## 2. Target schema (v5)
 
 New canonical shapes in `src/domain/project-schema.ts` (Zod) mirrored in `src/domain/project.ts`.
-All lengths stay **millimetre-native**.
+Millimetre-native throughout.
 
 ```
 Building {
   levels: Level[]              // ordered bottom→top; includes the Foundation level
   activeLevelId
-  defaultWallType, defaultWallHeightMm, defaultThicknessMm
+  defaults { wallType, wallHeightMm, thicknessMm }
 }
 
 Level {
   id, name, kind: 'foundation' | 'floor'
-  elevationMm                  // base height above datum
-  heightMm                     // floor-to-floor
-  nodes: Node[]                // { id, xMm, yMm }
-  walls: Wall[]                // { id, aNodeId, bNodeId, thicknessMm, heightMm, type, openings[] }
-  rooms: Room[]                // { id, name, function, wallIds[] (a loop), floorFinish? }
-  pillars, zones               // carried over, now level-scoped
-  mirrorsLevelId?              // if set, this level is derived from another (see §4)
-  locked: boolean              // "lock floor" mode — see §4
-  structuralNotes: Note[]      // engineer-required flags when a level breaks mirroring
+  elevationMm, heightMm, slabThicknessMm
+  vertices: Vertex[]           // { id, xMm, yMm }
+  walls: Wall[]                // see below
+  rooms: Room[]                // { id, name, function, wallLoopIds[], finish?, cachedPoly, cachedAreaMm2 }
+  dividers: Divider[]          // room-splitting lines with NO physical wall (open-plan §req6)
+  pillars, zones               // carried over, level-scoped
+  linkedFromLevelId?           // live link to a source level (see §4) — not a destructive copy
+  overrides?                   // per-level deltas on a linked graph
+  locked: boolean              // deliberate break of the live link → structural review flag
+  structuralNotes: Note[]
+}
+
+Wall {
+  id, aVertexId, bVertexId
+  thicknessMm, heightMm, type: 'interior' | 'exterior' | 'foundation'
+  dimensionRef: 'inside' | 'center' | 'outside'   // which face a typed length means (§req3)
+  joinA, joinB: 'rigid' | 'hinged' | 'independent' // per-end join-state (§1, §req2)
+  openings: Opening[]
 }
 ```
 
-Foundation is just a `Level` with `kind:'foundation'` whose wall graph is derived from the
-lowest floor's footprint (thickened to footing width). It participates in the same coupling.
-
-`KitchenProject` (to be renamed `HouseProject` in a later cosmetic pass) gains `building` and
-retires the single `architecture`. **Variants** (`LayoutVariant`) still work — each variant owns a
-`Building` instead of an `Architecture`. Scenarios/simulation stay as-is for now.
+`KitchenProject` gains `building` and retires the single `architecture` (internal rename to
+`HouseProject` deferred — cosmetic, high-churn). **Variants** still work: each owns a `Building`.
+Scenarios/simulation stay as-is.
 
 ---
 
 ## 3. Migration (v4 → v5) — non-destructive
 
-In `src/state/persistence.ts::migrate`, a v4 project (one room polygon) becomes:
-
-1. One `Building` with one `floor` Level (`Level 0`) + one derived `foundation` Level.
-2. The `roomPolygon` points → `Node[]`; each polygon edge → a `Wall` (shared endpoints become
-   shared nodes). Existing `wallHeightMm` → per-wall height; a default thickness is applied.
-3. The whole loop → one `Room` ("Room 1"), preserving name/units.
-4. Existing `openings` re-parented from `top/right/bottom/left` + `segmentIndex` onto the matching
-   `Wall`. `pillars`/`storageZones` move onto the Level unchanged.
-
-Every existing saved project and the bundled demo kitchen must round-trip and render identically
-after migration. This is covered by tests before anything else is wired up.
+In `src/state/persistence.ts::migrate`, a v4 project (one room polygon) becomes: one `Building` →
+one `floor` Level (`Level 0`) + one derived `foundation` Level; `roomPolygon` points → `Vertex[]`
+(shared endpoints deduped); each edge → a `Wall`; the loop → one `Room`; existing `openings`
+re-parented onto their `Wall`; pillars/zones moved onto the Level. **The bundled demo kitchen and
+every saved project must round-trip and render identically** — tests cover this before anything is
+wired.
 
 ---
 
-## 4. The coupling engine (the "responsive" behavior)
+## 4. Coupling engine (the "responsive" behavior)
 
-A small, framework-independent module (lives in `src/core/spatial` — the generic layer, the right
-long-term host) that, given an edit to nodes/walls, resolves all dependent geometry **before** the
-change is committed. It runs inside the existing **preview→apply** pipeline
-(`workspace-facade.ts`), so every edit already gets recomputed + diagnosed before commit.
+A framework-independent module in `src/core/spatial` (the generic layer — the right long-term host),
+run inside the existing **preview→apply** pipeline (`workspace-facade.ts`) so every edit is
+recomputed + diagnosed **before** commit. Rules:
 
-Coupling rules:
-
-- **Wall/node move → rooms reflow.** Rooms are wall loops, so this is automatic once geometry is a
-  graph.
-- **Anchored elements follow.** (Phase 2 MEP, but designed now.) Anything anchored to a wall stores
-  `{ wallId, offsetAlong, offsetFromFace }`; its world position is *derived*, so it moves with the
-  wall. It only errors if the resolved position violates a rule.
-- **Foundation mirrors footprint.** The foundation level's graph is recomputed from the union of
-  the lowest floor's room footprint whenever that footprint changes.
-- **Floor mirroring.** A Level with `mirrorsLevelId` derives its wall graph from the referenced
-  level. Editing the source updates the mirror.
-- **Lock-floor mode.** Setting `locked` (or editing a mirrored level directly) **breaks** the
-  mirror for that level and appends a `structuralNote` ("Level 1 diverges from Level 0 footprint —
-  requires structural review for cantilever/transfer"). Nothing is blocked; it's flagged.
+- **Vertex/wall move → rooms reflow** (rooms are wall loops — automatic).
+- **Anchored elements follow** (Phase 2 MEP; designed now): anything anchored stores
+  `{ wallId, offsetAlong, offsetFromFace }`; world position is derived, so it moves with the wall.
+  Errors only if the *resolved* position breaks a rule.
+- **Foundation mirrors footprint:** foundation graph recomputed from the union of the lowest floor's
+  room footprint on change.
+- **Live-linked floors:** a Level with `linkedFromLevelId` shares the source graph with per-level
+  `overrides` — a *live link*, not the destructive one-time copy every incumbent uses (§req5).
+- **Lock-floor:** `locked` (or editing a linked level past its overrides) **breaks** the link and
+  appends a `structuralNote`. Never blocked; flagged.
 
 ---
 
-## 5. Code-compliance review hook (design now, rules in Phase 2+)
+## 5. Design requirements — fixing the incumbents' known failures
 
-The diagnostics layer (`src/domain/layout-diagnostics.ts`, surfaced through
-`analyzeLayout`/`check_operational_essentials`) grows a **jurisdiction-pluggable rule registry**.
-A rule returns a `ComplianceNote`:
+These are **hard requirements**, drawn from documented community complaints. Two principles govern
+all of them: **never fail silently** (surface the cause at the offending geometry) and **tolerance
+is a feature** (accept imprecise human input and resolve to intent).
+
+| # | Incumbent failure | Our requirement |
+|---|---|---|
+| **R1** | A sub-visible gap → no room/floor/ceiling, silently | Auto-weld vertices within tolerance; detect near-closed loops and offer one-click "close this Nmm gap" with the gap highlighted; if a region *should* be a room but isn't, show why (glow the open edge) — never omit silently; continuously de-dupe coincident vertices |
+| **R2** | Shared corner warps neighbor; can't cleanly un-join | Join-state is a visible per-corner object (`rigid/hinged/independent`); one-click **Detach**; a keep-orthogonal constraint so a corner move doesn't shear the room; **ghost preview of exactly what will move** before commit (cheap via preview pipeline) |
+| **R3** | "Typed 10 ft, room is 9'8"" — centerline vs face | Per-wall selectable `dimensionRef`; typing a **clear inside** dimension back-solves wall placement; changing thickness never silently changes a room's clear area without showing which face is anchored |
+| **R4** | Magnetism simultaneously too grabby and too weak | Axis-independent snapping (snapping X can't nudge Y); hold-to-suppress key **and** persistent toggle; snap to room edges + typed dimensions, not just vertices; always show what's being snapped to |
+| **R5** | Multi-floor copy → silent drift; no propagation | Live-linked level stack with per-level overrides (§4); explicit "propagate to floors above/below"; proactively flag vertical misalignment and inter-floor gaps |
+| **R6** | Open-plan needs fake walls | `Divider` lines partition open space with no physical wall; manual room merge/split decoupled from full enclosure |
+| **R7** | Destructive edits / cloud-sync data loss | Already local-first with autosave + last-known-good here — preserve it; make **every** structural op undoable (joins/unjoins, floor ops); validate to a known-good invariant (no zero-length walls, no unresolved dup vertices); never persist a corrupt join state without a flagged one-click repair |
+
+---
+
+## 6. Code-compliance review hook (design now, US rule sets in Phase 2+)
+
+Diagnostics (`src/domain/layout-diagnostics.ts`, via `analyzeLayout`) grows a
+**jurisdiction-pluggable rule registry** (US first). A rule returns:
 
 ```
 ComplianceNote {
   ruleId, jurisdiction: 'US', severity: 'error' | 'warning'
-  message            // "Hallway is 610 mm (2'0"). Minimum 914 mm (3'0") per IRC R311.6."
-  citation           // code section
-  targetIds[]        // wall/room/opening IDs that failed
-  focus              // { levelId, view: 'top', bboxMm } for deep-link jump-to-view
+  message      // "Hallway is 610 mm (2'0"). Minimum 914 mm (3'0") per IRC R311.6."
+  citation
+  targetIds[]  // wall/room/opening IDs that failed
+  focus        // { levelId, view:'top', bboxMm } for deep-link jump-to-view
 }
 ```
 
-The UI renders notes as a reviewable list; clicking one selects `targetIds`, switches to the
-level's top-down view, and frames `focus.bboxMm` — reusing the existing `select_components` +
-`set_app_view` + `focus_camera` plumbing. **We build this note→geometry→jump-to-view path in
-Phase 1 with one or two trivial rules** (e.g. min hallway width, min room area) so the whole loop
-is proven end-to-end; the real US NEC/IPC rule sets are filled in during Phase 2.
+UI renders notes as a reviewable list; clicking one selects `targetIds`, switches to that level's
+top-down view, and frames `focus.bboxMm` (reusing `select_components` + `set_app_view` +
+`focus_camera`). **Phase 1 proves the whole note→geometry→jump-to-view loop with 1–2 placeholder
+rules** (min hallway width, min room area); real NEC/IPC rule sets land in Phase 2.
 
 ---
 
-## 6. 2D editor & 3D scene changes
+## 7. 2D editor & 3D scene changes
 
-**2D (`src/features/editor/`)** — the Konva layers stay; their inputs change from one polygon to
-the level's graph:
-- `RoomOutlineLayer` → node/wall editing (drag nodes, drag walls, split/join, add room).
-- `ArchitectureLayer` renders walls with thickness; `OpeningOverlayLayer` re-parents to walls.
-- New: a **level switcher** (which floor you're editing) and a faint underlay of the level below.
+**2D (`src/features/editor/`)** — Konva layers stay; inputs shift from one polygon to the level
+graph: node/wall editing (drag, split-to-branch, detach), walls rendered with thickness, openings
+re-parented to walls, a **level switcher** + dimmed underlay of the level below.
 
-**3D (`src/features/scene/`)** — `wall-geometry.ts` builds wall solids from the graph (thickness +
-height) instead of extruding one polygon; levels stack by `elevationMm`. The walkthrough and visual
-registry are unaffected in structure.
+**3D (`src/features/scene/`)** — `wall-geometry.ts` builds wall solids from the graph
+(thickness + height); levels stack by `elevationMm`; walkthrough + visual registry unchanged in
+structure.
 
-**Write ops (`src/core/workspace/workspace-operation.ts`)** — new operations: `add_wall`,
-`move_node`, `split_wall`, `add_room`, `add_level`, `set_level_mirror`, `lock_level`, plus
-re-parented `add_opening`. Each validated and applied in `execute-workspace-batch.ts`.
+**Write ops (`src/core/workspace/workspace-operation.ts`)** — new: `add_wall`, `move_vertex`,
+`split_wall`, `set_join_state`, `add_room`, `add_divider`, `add_level`, `link_level`, `lock_level`,
+plus re-parented `add_opening`. Each validated in `execute-workspace-batch.ts`.
 
 ---
 
-## 7. Implementation sequence (each step independently testable, TDD)
+## 8. Implementation sequence (each step independently testable, TDD)
 
-1. **Schema v5 + types** — add `Building/Level/Node/Wall/Room`; keep v4 readable. Tests: schema
-   validates; invariants (wall endpoints exist, room loops close) enforced.
+1. **Schema v5 + types** — `Building/Level/Vertex/Wall/Room/Divider`; v4 stays readable. Tests:
+   validation + invariants (wall endpoints exist, loops close, no zero-length walls).
 2. **Migration v4→v5** — demo kitchen + saved projects round-trip identically. Tests first.
-3. **Read path** — generalize `spatial-adapter.ts` + queries so `get_layout`/read tools speak the
-   new model. Editor/scene still render (from migrated single room) — no visual regression.
-4. **Coupling engine** — node/wall move → room reflow + foundation footprint; unit-tested in
-   isolation, no UI yet.
-5. **Write ops** — `move_node`, `add_wall`, `add_room`, `add_level`, mirror/lock; through
-   preview→apply, undo/redo intact.
-6. **2D editor** — node/wall editing + level switcher.
-7. **3D scene** — walls-from-graph + level stacking.
-8. **Compliance hook** — `ComplianceNote` type + note→jump-to-view loop + 1–2 placeholder rules.
+3. **Read path** — generalize `spatial-adapter.ts` + queries; editor/scene still render migrated
+   single room with no visual regression.
+4. **Coupling engine** — vertex/wall move → room reflow + foundation footprint + auto-weld/de-dupe
+   (R1); unit-tested in isolation, no UI.
+5. **Write ops** — move/add/split/join/level/link/lock through preview→apply; undo/redo intact (R7);
+   ghost-preview delta available (R2).
+6. **2D editor** — node/wall editing, split-to-branch, join-state UI, level switcher, snapping (R4),
+   dimension-reference input (R3).
+7. **3D scene** — walls-from-graph + level stacking; misalignment/gap flags (R5).
+8. **Compliance hook** — `ComplianceNote` + note→jump-to-view loop + 1–2 placeholder rules (§6).
 
-Steps 1–4 are pure model/logic (no visual risk) and land first. UI (6–7) is where it becomes
-tangible. We commit + verify after each step.
+Steps 1–4 are pure model/logic (no visual risk) and land first. We commit + verify after each step.
 
 ---
 
-## 8. Open decisions for you
+## 9. Remaining minor decisions (non-blocking)
 
-- **D1 — Topology:** approve wall-centric node/edge graph? (§1) *This gates everything.*
-- **D2 — Rename scope:** keep internal names like `KitchenProject`/kitchen catalog for now (rename
-  is cosmetic, high-churn) and do a dedicated rename pass later? Recommend **yes, defer**.
-- **D3 — Keep the kitchen simulation?** The busy-service sim is kitchen-specific. Keep it working
-  through Phase 1 (cheap) and decide its fate later? Recommend **keep for now**.
-- **D4 — Scope of Phase 1 UI:** is drag-node/drag-wall + level switcher + one demo two-room,
-  two-floor house an acceptable "Phase 1 done" bar, with polish deferred? 
+- **D2 — Rename:** defer cosmetic `KitchenProject`→`HouseProject` / kitchen-catalog renames to a
+  later pass. *Recommend defer.*
+- **D3 — Kitchen simulation:** keep it working through Phase 1 (cheap), decide its fate later.
+  *Recommend keep.*
+- **D4 — Phase 1 done-bar:** drag-node/wall + split-to-branch + join-state + level switcher +
+  a demo 2-room / 2-floor house, with polish deferred.

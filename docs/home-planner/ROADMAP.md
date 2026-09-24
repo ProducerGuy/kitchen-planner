@@ -18,7 +18,7 @@ geometry that failed.
 | Phase | Goal | Status |
 |---|---|---|
 | **0** | Fork setup, rebrand to home-planner, known-good baseline | ✅ done |
-| **1** | **Full-house model**: building → floors → rooms, walls as first-class objects, parametric coupling foundation, schema migration, 2D/3D updates | 🔵 planning — see [`phase-1-house-model.md`](./phase-1-house-model.md) |
+| **1** | **Full-house model**: building → floors → rooms, walls as first-class objects, parametric coupling foundation, schema migration, 2D/3D updates | 🟢 model locked — see [`phase-1-house-model.md`](./phase-1-house-model.md); ready to build |
 | **2** | Electrical + plumbing (MEP): fixtures + wire/pipe runs, anchored to walls, US code rules first (jurisdiction-pluggable) | ⚪ queued |
 | **3** | Parametric recompute on edit (wall-move → MEP/foundation follow) — mostly falls out of Phases 1–2 | ⚪ queued |
 | **4** | Material takeoffs: concrete, conduit, cable, pipe, from the coupled model | ⚪ queued |
