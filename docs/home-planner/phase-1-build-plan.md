@@ -17,7 +17,7 @@ the second half is the stuff you can click and play with.
 ## Progress
 
 - [x] **Step 1 — New vocabulary** (`src/domain/building.ts`, `building-schema.ts`, `building.test.ts`). Additive only; live `projectSchema` untouched, so the app runs exactly as before. 18 new tests + full suite (786) green, build + lint clean. Fixes seeded: R3 (`dimensionRef`), R7 (structural invariants), R2 (`joinA/joinB`), R6 (`Divider`).
-- [ ] Step 2 — Translate the kitchen (v4→v5 migration)
+- [x] **Step 2 — Translate the kitchen** (`src/domain/architecture-to-building.ts`, `building-geometry.ts` + tests). Loss-checked `architectureToBuilding` / `buildingToArchitecture` converters; openings re-anchored to walls by real-world position (handles the seed's bounding-box fallback). Proven on the REAL seed kitchen: polygon, envelope, wall height, every opening span, door-swing hinge, pillars, and zones all preserved through a full round trip. Still additive — live `projectSchema` untouched. 795 suite green, build + lint clean.
 - [ ] Step 3 — Read from the new model
 - [ ] Step 4 — Coupling brain
 - [ ] Step 5 — Wire up edit commands
