@@ -14,6 +14,17 @@ wall and everything follows" possible has to be built underneath *first*, where 
 look at. So the first half is invisible foundation (your test = "nothing I already use broke"), and
 the second half is the stuff you can click and play with.
 
+## Progress
+
+- [x] **Step 1 — New vocabulary** (`src/domain/building.ts`, `building-schema.ts`, `building.test.ts`). Additive only; live `projectSchema` untouched, so the app runs exactly as before. 18 new tests + full suite (786) green, build + lint clean. Fixes seeded: R3 (`dimensionRef`), R7 (structural invariants), R2 (`joinA/joinB`), R6 (`Divider`).
+- [ ] Step 2 — Translate the kitchen (v4→v5 migration)
+- [ ] Step 3 — Read from the new model
+- [ ] Step 4 — Coupling brain
+- [ ] Step 5 — Wire up edit commands
+- [ ] Step 6 — 2D editor comes alive
+- [ ] Step 7 — See it in 3D & walk it
+- [ ] Step 8 — Prove the code-review loop
+
 ## Half 1 — Invisible foundation (your test: "did anything break?")
 
 | Step | In plain English | What YOU test | Fixes baked in |
