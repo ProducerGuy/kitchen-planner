@@ -22,7 +22,13 @@ the second half is the stuff you can click and play with.
 - [x] **Step 4 — Coupling brain** (`src/domain/building-coupling.ts` + tests). Pure logic, off to the side (touches none of the ~100 files that read the live single-room field). `moveVertex` reflows rooms only — it deliberately does NOT auto-mutate the foundation (that would assert structure; wrong for cantilevers/setbacks). Foundation is an editable baseline; re-baselining it is an explicit opt-in action (`syncLinkedFoundations`) for Make it Real mode. `weldCoincidentVertices` fixes the invisible-gap problem (R1). Reorder note: done before the live-format cutover because that cutover would ripple through 100+ consumers and is deferred until the new editor/scene need it. 803 suite green, build + lint clean.
 - [x] **Step 5 — Wire up edit commands** (`src/domain/building-operations.ts` + tests). Pure, deterministic operations the Step 6 editor will call: `addWall`, `splitWall` (split-to-branch, R2), `setJoinState` (R2), `addRoom`, `addDivider` (open-plan, R6), `addLevel` (blank or copy-and-link a floor, R5), `lockLevel` (breaks link + appends structural note). IDs supplied by caller (matches workspace convention). Each produces a schema-valid building or is a no-op on bad input. Still additive — no live-app files touched. 820 suite green, build + lint clean.
       - Sequencing: Step 3 (live-format cutover) rides with Step 6, per the documented deferral — it only earns its 100+ file risk once the new editor/scene consume the model.
-- [ ] Step 6 — 2D editor comes alive
+- [ ] Step 6 — 2D editor comes alive (in progress; sub-steps below)
+      - [x] 6.1 Store bridge — `src/state/building-selectors.ts`: `selectActiveBuilding` derives the building model from the live project (read-only, reference-cached, zero format/consumer change). 825 suite green, build + lint clean. Persisting new multi-room/floor data (optional `building` schema field) deferred to the sub-step where "add room" needs it.
+      - [ ] 6.2 Render the building read-only (must look identical to the kitchen)
+      - [ ] 6.3 Drag walls/vertices via moveVertex (rooms reflow)
+      - [ ] 6.4 Build tools: split-to-branch, add room/wall
+      - [ ] 6.5 Floors: level switcher, add floor, underlay
+      - [ ] 6.6 Dream/Make-it-Real mode toggle
 - [ ] Step 7 — See it in 3D & walk it
 - [ ] Step 8 — Prove the code-review loop
 
