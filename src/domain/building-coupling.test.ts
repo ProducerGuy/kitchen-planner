@@ -36,12 +36,25 @@ describe('building coupling engine', () => {
     expect(floor.vertices.find((vertex) => vertex.id === 'v1')).toMatchObject({ xMm: 5000, yMm: 0 })
   })
 
-  it('makes a linked foundation follow the floor footprint when a wall extends', () => {
-    const moved = moveVertex(architectureToBuilding(rectangle), floorId, 'v1', { x: 5000, y: 0 })
-    const foundationXs = foundationOf(moved).vertices.map((vertex) => vertex.xMm)
-    // The floor now reaches x=5000; the foundation must reach it too.
-    expect(Math.max(...foundationXs)).toBe(5000)
+  it('does NOT auto-mutate the foundation when a floor wall moves (Dream mode)', () => {
+    const building = architectureToBuilding(rectangle)
+    const before = foundationOf(building).vertices.map((vertex) => vertex.xMm)
+    const moved = moveVertex(building, floorId, 'v1', { x: 5000, y: 0 })
+    const after = foundationOf(moved).vertices.map((vertex) => vertex.xMm)
+    // The floor now reaches x=5000, but the foundation baseline is left untouched:
+    // the app must not silently assert structure (cantilever/setback cases would break).
+    expect(after).toEqual(before)
+    expect(Math.max(...after)).toBe(4000)
     expect(buildingSchema.safeParse(moved).success).toBe(true)
+  })
+
+  it('re-baselines the foundation only when syncLinkedFoundations is explicitly called', () => {
+    const moved = moveVertex(architectureToBuilding(rectangle), floorId, 'v1', { x: 5000, y: 0 })
+    expect(Math.max(...foundationOf(moved).vertices.map((vertex) => vertex.xMm))).toBe(4000)
+    const rebaselined = syncLinkedFoundations(moved, floorId)
+    // The opt-in action makes the foundation match the current floor footprint.
+    expect(Math.max(...foundationOf(rebaselined).vertices.map((vertex) => vertex.xMm))).toBe(5000)
+    expect(buildingSchema.safeParse(rebaselined).success).toBe(true)
   })
 
   it('leaves the building valid and unchanged when moving a non-existent vertex', () => {

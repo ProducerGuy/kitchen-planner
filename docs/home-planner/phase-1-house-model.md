@@ -40,6 +40,38 @@ corners") is solved the way every mature tool solves it — we do both:
 
 ---
 
+## 1b. Two modes: Dream and Make it Real (defining principle)
+
+The app has two modes over one model, mirroring how the profession actually works (architect
+owns space/form/intent; structural engineer owns bearing walls, foundations, framing, and
+*stamps* them). This serves both audiences from one design — the unlicensed hobbyist who "just
+wants to have fun" and the builder / architect / engineer / trades who need realism and
+trustworthy handoff. Realism is opt-in and progressive, never a toll gate.
+
+- **Dream mode** — design freely. A wall is just a wall; nothing structural constrains a
+  decision. Rooms reflow as walls move (sound geometry). A **basic foundation baseline** exists
+  as a convenient starting slab everything builds off — fully editable (expand, shrink, reshape),
+  offered as a default, **never asserted as an engineered fact** (New Orleans, Bali, high water
+  tables, and seismic zones all differ; the app must not pretend it knows).
+
+- **Make it Real mode** — layer realism on top. Mark walls load-bearing (as you draw, or define
+  later), add/confirm foundation and framing, run code checks. Structure is a **separate layer
+  that references the design**, carrying a `proposed → confirmed` state (the software analog of a
+  stamp). The app **proposes**; a human/engineer **confirms**. Divergence between design and
+  structure is surfaced as a **flag for attention** — e.g. "this room cantilevers past the
+  foundation; add support across X" — never a silent auto-fix or overwrite.
+
+Load-bearing / structure is therefore always a label/layer applied on top of the design, never
+baked into it. This matches Revit's physical-vs-analytical split and IFC's discipline-federated
+models (`IfcStructuralAnalysisModel` referencing physical elements), which deliberately avoid
+auto-generating the structural interpretation.
+
+The per-trade views the user wants later (concrete, steel, electrical, plumbing — each its own
+reviewable sheet, as US permit sets already separate by trade) are a natural extension of the
+Make it Real layer. Deferred, but the model is being shaped to allow it.
+
+---
+
 ## 2. Target schema (v5)
 
 New canonical shapes in `src/domain/project-schema.ts` (Zod) mirrored in `src/domain/project.ts`.
@@ -98,16 +130,21 @@ A framework-independent module in `src/core/spatial` (the generic layer — the 
 run inside the existing **preview→apply** pipeline (`workspace-facade.ts`) so every edit is
 recomputed + diagnosed **before** commit. Rules:
 
-- **Vertex/wall move → rooms reflow** (rooms are wall loops — automatic).
+- **Vertex/wall move → rooms reflow** (rooms are wall loops — automatic; `moveVertex`).
+- **Foundation is NOT auto-mirrored.** Moving a floor wall never silently mutates the foundation:
+  that would assert structure the app has no business asserting (it breaks on cantilevers,
+  setbacks, and non-bearing walls). The foundation is an editable baseline. Re-baselining it to
+  the current footprint is an **explicit, opt-in** action (`syncLinkedFoundations`) offered in
+  Make it Real mode; divergence is otherwise a flag, not a rewrite.
+- **Gap tolerance (R1):** `weldCoincidentVertices` merges near-coincident vertices so an invisible
+  gap can't silently break room/floor detection.
 - **Anchored elements follow** (Phase 2 MEP; designed now): anything anchored stores
   `{ wallId, offsetAlong, offsetFromFace }`; world position is derived, so it moves with the wall.
   Errors only if the *resolved* position breaks a rule.
-- **Foundation mirrors footprint:** foundation graph recomputed from the union of the lowest floor's
-  room footprint on change.
-- **Live-linked floors:** a Level with `linkedFromLevelId` shares the source graph with per-level
-  `overrides` — a *live link*, not the destructive one-time copy every incumbent uses (§req5).
-- **Lock-floor:** `locked` (or editing a linked level past its overrides) **breaks** the link and
-  appends a `structuralNote`. Never blocked; flagged.
+- **Live-linked floors:** a Level with `linkedFromLevelId` references a source level (per-level
+  `overrides` planned) — a link, not the destructive one-time copy every incumbent uses (§req5).
+- **Lock-floor:** `locked` (or editing a linked level) breaks the link and appends a
+  `structuralNote`. Never blocked; flagged.
 
 ---
 

@@ -65,7 +65,12 @@ function rebuildFoundationFromFloor(foundation: Level, floor: Level): Level {
   return { ...foundation, vertices, walls, rooms: [], dividers: [] }
 }
 
-/** Propagate a floor's current footprint to every foundation level linked to it. */
+/**
+ * EXPLICIT, opt-in re-baselining: rebuild every foundation linked to `floorLevelId` so its
+ * outline matches that floor's current footprint. This is NOT called automatically on edits
+ * (see moveVertex) — the app never asserts structure on its own. It is the user-invoked
+ * "reset the foundation baseline to match the plan" action offered in Make it Real mode.
+ */
 export function syncLinkedFoundations(building: Building, floorLevelId: string): Building {
   const floor = building.levels.find((level) => level.id === floorLevelId)
   if (!floor || floor.kind !== 'floor') return building
@@ -80,8 +85,14 @@ export function syncLinkedFoundations(building: Building, floorLevelId: string):
 
 /**
  * Move one vertex to a new position. Walls sharing it follow automatically (they reference
- * it by id); rooms on the level reflow; a linked foundation is resynced. This is the core
- * "extend a wall and everything follows" operation.
+ * it by id) and rooms on the level reflow — this is the sound "extend a wall and the rooms
+ * follow" behavior of Dream mode.
+ *
+ * It deliberately does NOT touch the foundation. A foundation is an editable baseline, not
+ * an engineered fact the app may assert; silently mirroring it to the floor footprint breaks
+ * on cantilevers, setbacks, and non-bearing walls. Divergence between a floor and its
+ * foundation is instead surfaced in Make it Real mode as a flag for attention
+ * (see syncLinkedFoundations, kept for explicit opt-in re-baselining only).
  */
 export function moveVertex(building: Building, levelId: string, vertexId: string, to: PointMm): Building {
   const targetLevel = building.levels.find((level) => level.id === levelId)
@@ -92,11 +103,10 @@ export function moveVertex(building: Building, levelId: string, vertexId: string
     vertices: targetLevel.vertices.map((vertex) => (vertex.id === vertexId ? { ...vertex, xMm: to.x, yMm: to.y } : vertex)),
   })
 
-  const withMove: Building = {
+  return {
     ...building,
     levels: building.levels.map((level) => (level.id === levelId ? moved : level)),
   }
-  return moved.kind === 'floor' ? syncLinkedFoundations(withMove, levelId) : withMove
 }
 
 /**
