@@ -9,6 +9,7 @@ import { EssentialsChecker } from './EssentialsChecker'
 import { LayoutWizard } from './LayoutWizard'
 import { LayoutDiagnostics } from './LayoutDiagnostics'
 import { PlanCanvas } from './PlanCanvas'
+import { BuildingWorkspace } from '../building/BuildingWorkspace'
 import { ProjectSettings } from './ProjectSettings'
 import { RevisionHistory } from './RevisionHistory'
 import { SpaceImpactDialog } from './SpaceImpactDialog'
@@ -132,6 +133,7 @@ export function PlanWorkspace({
   const [sourceImage, setSourceImage] = useState(() => ({ prop: sourceImageUrl, url: sourceImageUrl ?? DEFAULT_SOURCE_IMAGE_URL }))
   const [equipmentPromptOpen, setEquipmentPromptOpen] = useState(true)
   const [checksFocusId, setChecksFocusId] = useState<string | undefined>()
+  const [buildingBeta, setBuildingBeta] = useState(false)
   const activeClosedLayout = closedLayout ?? internalClosedLayout
   const wizardVisible = wizardOpen || internalWizardOpen
   const wizardRoomStep = wizardStartsAtRoom || internalWizardStartsAtRoom
@@ -298,21 +300,36 @@ export function PlanWorkspace({
             </div>
           )}
           <div className="canvas-column">
+            {!compact && (
+              <button
+                type="button"
+                className="building-beta-toggle"
+                aria-pressed={buildingBeta}
+                onClick={() => setBuildingBeta((on) => !on)}
+                title="Preview the multi-room building model (Dream mode)"
+              >
+                {buildingBeta ? 'Kitchen view' : 'Building view (beta)'}
+              </button>
+            )}
             {showCanvas ? (
-              <PlanCanvas
-                store={store}
-                mode={stage === 'space' ? 'space' : 'layout'}
-                placement={stage === 'space' ? placement : null}
-                onPlacementDone={() => setPlacement(null)}
-                selectedSpaceItem={spaceSelection}
-                onSelectItem={selectSpaceItem}
-                onEquipmentSelect={() => { if (compact) setCompactInspectorOpen(true) }}
-                showReference={compact ? false : referenceVisible}
-                sourceImageUrl={sourceImage.url}
-                sourceOpacity={sourceOpacity}
-                onInspectComponentIn3D={onInspectComponentIn3D}
-                onWarningBadgeClick={openChecksForItem}
-              />
+              buildingBeta && !compact ? (
+                <BuildingWorkspace store={store} />
+              ) : (
+                <PlanCanvas
+                  store={store}
+                  mode={stage === 'space' ? 'space' : 'layout'}
+                  placement={stage === 'space' ? placement : null}
+                  onPlacementDone={() => setPlacement(null)}
+                  selectedSpaceItem={spaceSelection}
+                  onSelectItem={selectSpaceItem}
+                  onEquipmentSelect={() => { if (compact) setCompactInspectorOpen(true) }}
+                  showReference={compact ? false : referenceVisible}
+                  sourceImageUrl={sourceImage.url}
+                  sourceOpacity={sourceOpacity}
+                  onInspectComponentIn3D={onInspectComponentIn3D}
+                  onWarningBadgeClick={openChecksForItem}
+                />
+              )
             ) : (
               <div className="test-canvas-placeholder" />
             )}

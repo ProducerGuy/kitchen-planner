@@ -24,6 +24,8 @@ export interface ViewTransform {
   originX: number
   originY: number
   toScreen(point: PointMm): { x: number; y: number }
+  /** Inverse of {@link toScreen}: screen pixels back to world millimetres. */
+  toWorld(x: number, y: number): PointMm
   /** Pixel length of a millimetre span (e.g. a wall thickness) at the current scale. */
   scale(lengthMm: number): number
 }
@@ -42,6 +44,7 @@ export function computeViewTransform(bounds: ViewBounds, size: CanvasSize, margi
     originX,
     originY,
     toScreen: (point) => ({ x: originX + point.x * pixelsPerMm, y: originY + point.y * pixelsPerMm }),
+    toWorld: (x, y) => (pixelsPerMm > 0 ? { x: (x - originX) / pixelsPerMm, y: (y - originY) / pixelsPerMm } : { x: 0, y: 0 }),
     scale: (lengthMm) => lengthMm * pixelsPerMm,
   }
 }

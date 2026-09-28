@@ -31,4 +31,13 @@ describe('computeViewTransform', () => {
     const transform = computeViewTransform({ minX: 0, minY: 0, maxX: 4000, maxY: 4000 }, { width: 40, height: 40 })
     expect(transform.pixelsPerMm).toBeGreaterThanOrEqual(0)
   })
+
+  it('toWorld inverts toScreen (drag positions map back to millimetres)', () => {
+    const transform = computeViewTransform({ minX: 0, minY: 0, maxX: 4000, maxY: 3000 }, { width: 800, height: 700 })
+    const world = { x: 1234, y: 2222 }
+    const screen = transform.toScreen(world)
+    const back = transform.toWorld(screen.x, screen.y)
+    expect(back.x).toBeCloseTo(world.x, 4)
+    expect(back.y).toBeCloseTo(world.y, 4)
+  })
 })

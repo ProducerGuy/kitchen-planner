@@ -25,7 +25,7 @@ the second half is the stuff you can click and play with.
 - [ ] Step 6 — 2D editor comes alive (in progress; sub-steps below)
       - [x] 6.1 Store bridge — `src/state/building-selectors.ts`: `selectActiveBuilding` derives the building model from the live project (read-only, reference-cached, zero format/consumer change). 825 suite green, build + lint clean. Persisting new multi-room/floor data (optional `building` schema field) deferred to the sub-step where "add room" needs it.
       - [x] 6.2 Render the building read-only — `src/features/building/`: pure view-transform (`building-view-geometry.ts`) + pure geometry→pixels view-model (`building-view-model.ts`) + thin `BuildingCanvas.tsx` renderer (rooms, walls-by-thickness, openings, vertices). Self-contained beside PlanCanvas; not yet mounted in the app (mounting rides with 6.3 drag). 835 suite green, build + lint clean.
-      - [ ] 6.3 Drag walls/vertices via moveVertex (rooms reflow)
+      - [x] 6.3 Drag corners, rooms reflow, persisted — interactive `BuildingCanvas` (draggable corner dots, live reflow via `moveVertex`), `BuildingWorkspace` container, `commit-vertex-move.ts` (reflow -> buildingToArchitecture -> persist on active variant, undoable), mounted in `PlanWorkspace` behind a "Building view (beta)" toggle. Inverse `toWorld` transform added. 839 suite green, build + lint clean. FIRST user-testable point.
       - [ ] 6.4 Build tools: split-to-branch, add room/wall
       - [ ] 6.5 Floors: level switcher, add floor, underlay
       - [ ] 6.6 Dream/Make-it-Real mode toggle
